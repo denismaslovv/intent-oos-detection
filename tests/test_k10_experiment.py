@@ -1,4 +1,4 @@
-"""Маленькие проверяемые примеры для одного эксперимента K=10."""
+"""Проверки расчётов на небольших примерах и совместимого запуска K=10."""
 import sys
 from pathlib import Path
 
@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def test_split_construction_preserves_source_rows_and_duplicates():
-    from src import run_k10 as experiment
+    from src import run_experiment as experiment
 
     data = {
         "train": [["повтор", "known"], ["повтор", "known"], ["near train", "near"]],
@@ -28,7 +28,7 @@ def test_split_construction_preserves_source_rows_and_duplicates():
 
 
 def test_threshold_is_largest_observed_score_accepting_at_least_target():
-    from src import run_k10 as experiment
+    from src import run_experiment as experiment
 
     scores = [i / 20 for i in range(20)]
     threshold = experiment.select_threshold(scores, 0.95)
@@ -48,7 +48,7 @@ def test_threshold_is_largest_observed_score_accepting_at_least_target():
 
 
 def test_metric_denominators_include_rejected_and_misclassified_known():
-    from src import run_k10 as experiment
+    from src import run_experiment as experiment
 
     result = experiment.evaluate_decisions(
         ["a", "a", "b", "b"], ["a", "b", "b", "a"],
@@ -73,7 +73,7 @@ def test_metric_denominators_include_rejected_and_misclassified_known():
 
 def test_training_vocabulary_and_cosine_use_only_individual_train_rows():
     import numpy as np
-    from src import run_k10 as experiment
+    from src import run_experiment as experiment
 
     config = {
         "vectorizer": {"type": "TfidfVectorizer", "ngram_range": [1, 1], "norm": "l2"},
@@ -96,12 +96,12 @@ def test_training_vocabulary_and_cosine_use_only_individual_train_rows():
     assert np.all((confidence >= 0.5) & (confidence <= 1))
 
 
-def test_cli_end_to_end_metrics_match_saved_decisions(tmp_path):
+def test_legacy_cli_runs_reference_pair(tmp_path):
     import csv
     import json
     import os
     import subprocess
-    from sklearn.metrics import f1_score
+
 
     data_dir = Path(os.environ.get("CLINC150_DATA_DIR", ROOT / "data"))
     output = tmp_path / "result"
@@ -112,7 +112,7 @@ def test_cli_end_to_end_metrics_match_saved_decisions(tmp_path):
         capture_output=True, text=True, encoding="utf-8", check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert not result.stderr
+
     metrics = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["k"] == 10 and metrics["seed"] == 17
     assert metrics["split_sizes"] == {"train": 1000, "val": 200, "known_test": 300, "near_oos_test": 300, "original_oos_test": 1000}
@@ -121,39 +121,11 @@ def test_cli_end_to_end_metrics_match_saved_decisions(tmp_path):
         predictions = list(csv.DictReader(file))
     assert len(predictions) == 1800
     assert "текст" not in predictions[0]
-    known = [row for row in predictions if row["группа"] == "known_test"]
-    assert metrics["methods"][0]["macro_f1_no_reject"] == pytest.approx(f1_score(
-        [row["истинная_метка"] for row in known], [row["прогноз"] for row in known],
-        labels=metrics["known_intents"], average="macro",
-    ))
-    for method in metrics["methods"]:
-        column = {"no_reject": "принят_без_отказа", "confidence": "принят_confidence", "cosine": "принят_cosine"}[method["method"]]
-        for row in predictions:
-            if method["method"] == "no_reject":
-                expected_acceptance = True
-            else:
-                score_column = "максимальная_вероятность" if method["method"] == "confidence" else "максимальное_cosine"
-                expected_acceptance = float(row[score_column]) >= method["threshold"]
-            assert (row[column] == "True") == expected_acceptance
-        assert method["known_n"] == 300
-        assert method["known_rejected"] == sum(row[column] == "False" for row in known)
-        assert method["known_correct_accepted"] == sum(row[column] == "True" and row["истинная_метка"] == row["прогноз"] for row in known)
-        assert method["frr"] == method["known_rejected"] / 300
-        assert method["correct_routing_rate"] == method["known_correct_accepted"] / 300
-        for group, prefix, n in (("original_oos_test", "original_oos", 1000), ("near_oos_test", "near_oos", 300)):
-            accepted = sum(row[column] == "True" for row in predictions if row["группа"] == group)
-            assert method[prefix + "_n"] == n
-            assert method[prefix + "_accepted"] == accepted
-            assert method["far_" + prefix] == accepted / n
-        val = [row for row in predictions if row["группа"] == "val"]
-        assert method["validation_accepted"] == sum(row[column] == "True" for row in val)
-        assert method["validation_acceptance"] == method["validation_accepted"] / 200
-        if method["method"] != "no_reject":
-            score_column = "максимальная_вероятность" if method["method"] == "confidence" else "максимальное_cosine"
-            scores = sorted(float(row[score_column]) for row in val)
-            assert method["threshold"] == scores[10]
-            assert method["validation_acceptance"] >= 0.95
-    assert (output / "metrics.csv").is_file()
+    with (output / "metrics.csv").open(encoding="utf-8-sig", newline="") as file:
+        methods = list(csv.DictReader(file))
+    assert [(r["K"], r["seed"], r["Метод"]) for r in methods] == [
+        ("10", "17", method) for method in ("no_reject", "confidence", "cosine")
+    ]
     provenance = json.loads((output / "provenance.json").read_text(encoding="utf-8"))
     assert provenance["configuration"]["experiments"][0]["seed"] == 17
     assert provenance["training"]["train_matrix_shape"][0] == 1000

@@ -1,4 +1,4 @@
-"""Download the original CLINC150 files into the repository's data/ directory."""
+"""Загрузка исходных файлов CLINC150 в каталог data/."""
 
 import hashlib
 import json
@@ -25,7 +25,7 @@ def main() -> None:
     for filename, expected_sha in FILES.items():
         destination = DATA_DIR / filename
         if destination.exists() and git_blob_sha(destination.read_bytes()) == expected_sha:
-            print(f"Already downloaded: {destination}")
+            print(f"Файл уже загружен: {destination}")
             continue
 
         url = f"{BASE_URL}/{filename}"
@@ -33,10 +33,10 @@ def main() -> None:
             content = response.read()
 
         if git_blob_sha(content) != expected_sha:
-            raise ValueError(f"Checksum mismatch for {filename}")
+            raise ValueError(f"Контрольная сумма {filename} не совпадает с исходной")
         json.loads(content)
         destination.write_bytes(content)
-        print(f"Downloaded: {destination}")
+        print(f"Файл загружен: {destination}")
 
 
 if __name__ == "__main__":

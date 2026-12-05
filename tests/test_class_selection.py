@@ -1,4 +1,4 @@
-"""Проверки зафиксированного near-OOS протокола без CSV кандидатов."""
+"""Проверки отбора поддерживаемых и исключённых намерений."""
 import hashlib
 import json
 import subprocess
@@ -119,7 +119,7 @@ def test_rejects_invalid_heldout(paths, tmp_path):
     config["near_oos_intents"][8] = "invalid_label"
     bad = tmp_path / "invalid.json"
     bad.write_text(json.dumps(config), encoding="utf-8")
-    with pytest.raises(ValueError, match="Некорректный Held-out"):
+    with pytest.raises(ValueError, match="Недопустимое исключённое намерение"):
         generate_config(paths[0], paths[1], bad)
 
 
@@ -128,17 +128,17 @@ def test_rejects_heldout_in_eligible_pool(paths, tmp_path):
     config["eligible_known_by_domain"]["utility"].append(config["near_oos_by_domain"]["utility"])
     bad = tmp_path / "invalid.json"
     bad.write_text(json.dumps(config), encoding="utf-8")
-    with pytest.raises(ValueError, match="Недопустимый Known"):
+    with pytest.raises(ValueError, match="Недопустимый кандидат"):
         generate_config(paths[0], paths[1], bad)
 
 
 def test_cli_check_without_csv(paths):
     original = paths[2].read_bytes()
     result = subprocess.run(
-        [sys.executable, str(ROOT / "src/generate_class_sets.py"),
+        [sys.executable, "-X", "utf8", "-B", str(ROOT / "src/generate_class_sets.py"),
          "--data", str(paths[0]), "--domains", str(paths[1]),
          "--protocol", str(paths[2]), "--output", str(paths[2]), "--check"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, encoding="utf-8", check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert paths[2].read_bytes() == original
@@ -150,10 +150,10 @@ def test_cli_detects_tampered_experiments(paths, tmp_path):
     altered = tmp_path / "experiment.json"
     altered.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, str(ROOT / "src/generate_class_sets.py"),
+        [sys.executable, "-X", "utf8", "-B", str(ROOT / "src/generate_class_sets.py"),
          "--data", str(paths[0]), "--domains", str(paths[1]),
          "--protocol", str(altered), "--output", str(altered), "--check"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, encoding="utf-8", check=False,
     )
     assert result.returncode != 0
     assert "Конфигурация отличается" in result.stderr

@@ -1,6 +1,6 @@
-"""Детерминированный выбор K=10/20/30 намерений CLINC150 по train-аудиту.
+"""Воспроизводимый отбор 10, 20 и 30 намерений CLINC150 по обучающей выборке.
 
-В выборе классов не участвуют validation, test, предсказания и метрики модели.
+Валидационная и тестовая выборки, прогнозы и метрики не влияют на отбор.
 """
 
 import argparse
@@ -23,7 +23,7 @@ def sha256(path: Path) -> str:
 
 
 def generate_config(data_path: Path, domains_path: Path, protocol_path: Path) -> dict:
-    """Воссоздать K-наборы из зафиксированных допустимых пар, без CSV."""
+    """Восстановление наборов классов по допустимым парам из конфигурации."""
     data_path, domains_path, protocol_path = map(Path, (data_path, domains_path, protocol_path))
     for source in (data_path, domains_path):
         if sha256(source) != EXPECTED_SHA256[source.name]:
@@ -40,24 +40,24 @@ def generate_config(data_path: Path, domains_path: Path, protocol_path: Path) ->
         raise ValueError("В domains.json дублируются или отсутствуют намерения")
     counts = Counter(intent for _, intent in data["train"])
     if set(counts) != all_intents or set(counts.values()) != {100}:
-        raise ValueError("Ожидались 150 классов по 100 train-примеров")
+        raise ValueError("Ожидалось по 100 обучающих запросов для каждого из 150 классов")
 
     heldout = config["near_oos_by_domain"]
     pools = config["eligible_known_by_domain"]
     if set(heldout) != set(domain_names) or set(pools) != set(domain_names):
-        raise ValueError("Не хватает доменов для Held-out или близких Known")
+        raise ValueError("Не для всех доменов заданы исключённые и близкие поддерживаемые намерения")
     if len(set(heldout.values())) != 10:
-        raise ValueError("Требуется 10 разных Held-out намерений")
+        raise ValueError("Требуется 10 разных исключённых намерений")
     if config["near_oos_intents"] != [heldout[d] for d in domain_names]:
         raise ValueError("near_oos_intents не согласован с near_oos_by_domain")
     for domain in domain_names:
         candidates = pools[domain]
         if heldout[domain] not in domains[domain]:
-            raise ValueError(f"Некорректный Held-out: {domain}")
+            raise ValueError(f"Недопустимое исключённое намерение: {domain}")
         if not candidates or len(candidates) != len(set(candidates)):
             raise ValueError(f"Пустой пул или повторные кандидаты: {domain}")
         if any(c not in domains[domain] or c == heldout[domain] for c in candidates):
-            raise ValueError(f"Недопустимый Known в пуле {domain}")
+            raise ValueError(f"Недопустимый кандидат в поддерживаемые намерения: {domain}")
 
     anchors_by_domain = {}
     for domain in domain_names:
@@ -94,7 +94,7 @@ def find_data_file(name: str) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Генерация вложенных near-OOS K-наборов")
+    parser = argparse.ArgumentParser(description="Проверка и восстановление вложенных наборов поддерживаемых намерений")
     parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--domains", type=Path, default=None)
     parser.add_argument("--protocol", type=Path, default=Path("configs/experiment.json"))
@@ -109,7 +109,7 @@ def main() -> None:
     if args.check:
         if json.loads(args.output.read_text(encoding="utf-8")) != config:
             parser.error("Конфигурация отличается от воспроизводимо сформированной")
-        print(f"OK: {args.output} полностью соответствует исходным данным, утверждённым парам и seed")
+        print(f"Конфигурация {args.output} совпадает с наборами, восстановленными по исходным данным, допустимым парам и seed")
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
