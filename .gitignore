@@ -1,25 +1,10 @@
-# Dataset
-/data/*
-!/data/.gitkeep
-sandbox/*
-
-# Virtual environment
-.venv/
-
-# Python
-__pycache__/
+pycache/
 *.py[cod]
+.venv/
 .pytest_cache/
-.ruff_cache/
-
-# Jupyter
-notebooks/sandbox/*
-
-# IDE
 .idea/
 .vscode/
-.obsidian/*
-
-# OS
+/data/
+*.log
 .DS_Store
 Thumbs.db
